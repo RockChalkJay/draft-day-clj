@@ -629,6 +629,25 @@
   (is (some #{:fetch-matchup}
             (map first (dispatched #(rf/dispatch-sync [:set-active-league "sleeper:2"]))))))
 
+(defn- synced-ago [ms]
+  {:sync {:teams []} :synced-at (.toISOString (js/Date. (- (js/Date.now) ms)))})
+
+(deftest a-sync-is-due-when-it-is-old-or-missing
+  (let [now (js/Date.now)]
+    (is (not (events/sync-due? (synced-ago 60000) now)))
+    (is (events/sync-due? (synced-ago (* 60 60000)) now))
+    (is (events/sync-due? {:sync {:teams []}} now) "no stamp says nothing of its age")
+    (is (events/sync-due? {} now) "never synced")))
+
+(deftest a-league-switch-re-syncs-stale-rosters
+  (letfn [(switch-to [synced]
+            (swap! rdb/app-db assoc :view :board :active-league "sleeper:1"
+                   :leagues {"sleeper:1" {:provider "sleeper" :league-id "1"}
+                             "sleeper:2" (merge {:provider "sleeper" :league-id "2"} synced)})
+            (map first (dispatched #(rf/dispatch-sync [:set-active-league "sleeper:2"]))))]
+    (is (some #{:sync-league} (switch-to (synced-ago (* 60 60000)))))
+    (is (not (some #{:sync-league} (switch-to (synced-ago 60000)))))))
+
 (defn- show-modal-effects [m] (events/show-modal-effects @rdb/app-db m))
 
 (deftest opening-a-player-card-lands-on-the-game-log-and-asks-for-news

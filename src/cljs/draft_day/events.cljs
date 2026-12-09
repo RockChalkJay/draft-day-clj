@@ -59,6 +59,20 @@
      (when-let [v (db/view-for db (or (db/phase db) fallback) nil)]
        [:dispatch [:set-view v]]))))
 
+(def sync-max-age-ms
+  "How old a league's stored rosters may be before opening it syncs them again.
+  Not zero: a sync re-fetches the season's whole bid history."
+  (* 15 60 1000))
+
+(defn sync-due?
+  "Whether league `entry`'s stored rosters are too old to draw: never synced,
+  synced over `sync-max-age-ms` before `now-ms`, or with no `:synced-at` to
+  say when. A stored sync is drawn as the truth, so one older than the last
+  claim lists a held player as free."
+  [entry now-ms]
+  (or (nil? (:sync entry))
+      (not (< (- now-ms (js/Date.parse (:synced-at entry))) sync-max-age-ms))))
+
 (rf/reg-event-fx
  :boot
  (fn [_ _]
@@ -73,11 +87,15 @@
          ;; unless its phase no longer has it.
          place (if-let [v (:view db)]
                  [:dispatch [:set-view (db/view-for db v)]]
-                 (place-view db))]
+                 (place-view db))
+         lg    (db/active-league db)]
      {:db db
       :fx (cond-> [[:dispatch [:fetch-players]]
                    [:dispatch [:fetch-sensei-status]]]
-            place (conj place))})))
+            place (conj place)
+            ;; One never synced is left to `:set-view`'s first-open sync.
+            (and (:sync lg) (sync-due? lg (js/Date.now)))
+            (conj [:dispatch [:sync-league (select-keys lg [:provider :league-id])]]))})))
 
 ;; The archive is written by an effect; this is the one place it is read back
 ;; into db, so there is a single reader rather than two `conj`s that can drift.
@@ -682,8 +700,9 @@
                       [:dispatch [:recompute]]
                       [:dispatch [:fetch-waivers]]]
                ;; A league added by pasted id has rosters nobody has fetched, and
-               ;; a waiver board built on no league says everyone is free.
-               (nil? (:sync entry))
+               ;; a waiver board built on no league says everyone is free; one
+               ;; synced long ago is wrong about the same claims.
+               (sync-due? entry (js/Date.now))
                (conj [:dispatch [:sync-league (select-keys entry [:provider :league-id])]])
                ;; Only while a season tab is on screen, since the header's week
                ;; is the matchup's; anywhere else `:set-view`'s first-open fetch
