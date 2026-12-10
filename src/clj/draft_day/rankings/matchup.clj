@@ -116,14 +116,16 @@
   `seated` comes from the seats, not from the lineup list: with fewer slots than
   the provider named starters the two come apart, and subtracting the list would
   drop a player off both halves. IR and taxi are included and flagged — the
-  answer to \"why is he not in my optimal lineup\"."
+  answer to \"why is he not in my optimal lineup\" — and sort after the whole
+  bench, as every other roster draws them."
   [held seated active by-id points named]
   (->> held
        (remove seated)
        (map (fn [id]
               (assoc (row nil (get by-id id) id (get points id) named)
                      :parked? (not (contains? active id)))))
-       (sort-by (juxt #(db/position-rank (:position %))
+       (sort-by (juxt :parked?
+                      #(db/position-rank (:position %))
                       #(- (double (or (:week-points %) 0.0)))))
        vec))
 

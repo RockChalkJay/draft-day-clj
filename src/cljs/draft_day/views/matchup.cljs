@@ -66,7 +66,6 @@
                 :on-click #(rf/dispatch [:show-modal {:kind :player-detail
                                                       :player-id (:player-id p)}])
                 :extra    [mark
-                           (when (:parked? p) [:span.mu-meta {:title "IR or taxi"} "IR"])
                            (when (and (nil? (:slot p)) (:position p))
                              [:span.mu-meta (:position p)])]})]]
     (into [:div {:class (str "mu-side " (name side) (when (:moved-in? p) " moved-in"))}]
@@ -219,8 +218,14 @@
         [:span.mu-gain (str "+" (util/week-points gain) " over set")])]
      "Starters")])
 
+(defn bench-blocks
+  "A side's bench as `[bench ir]`: the players who could start, then IR and
+  taxi, the last block on every roster view."
+  [bench]
+  [(filterv (complement :parked?) bench) (filterv :parked? bench)])
+
 (defn rows
-  "Starters as seats, then a bench divider, then the bench.
+  "Starters as seats, then the bench, then IR, each under its own divider.
 
   Both sides are walked to the longer length so an uneven pair still lines up
   seat for seat — the shorter side draws an empty cell rather than shifting
@@ -247,8 +252,13 @@
       [:div.mu-slot]
       [:div.mu-side.r [:div.mu-a (util/week-points (:actual r))]
        [:div.mu-p (util/week-points (:projected r))] [totals-label r]]]
-     [:div.mu-sep "Bench"]
-     (seat-rows (:bench l) (:bench r) false "b")]))
+     (let [[lb li] (bench-blocks (:bench l))
+           [rb ri] (bench-blocks (:bench r))]
+       [:<>
+        (when (or (seq lb) (seq rb))
+          [:<> [:div.mu-sep "Bench"] (seat-rows lb rb false "b")])
+        (when (or (seq li) (seq ri))
+          [:<> [:div.mu-sep "IR"] (seat-rows li ri false "i")])])]))
 
 (defn matchup-view []
   (let [m      @(rf/subscribe [:matchup])

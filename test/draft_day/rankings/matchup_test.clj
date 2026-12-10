@@ -208,6 +208,11 @@
     (is (true? (get b "ir1")))
     (is (false? (get b "wr3")))))
 
+(deftest a-parked-player-sits-below-the-whole-bench
+  (is (= ["wr3" "ir1"] (mapv :player-id (:bench (side))))
+      "ir1 outprojects wr3 at the same position and still goes last")
+  (is (= "ir1" (:player-id (last (get-in (side) [:optimal :projected :bench]))))))
+
 
 (deftest a-lineup-set-by-projection-is-already-optimal-on-projection
   (let [o (get-in (side) [:optimal :projected])]
